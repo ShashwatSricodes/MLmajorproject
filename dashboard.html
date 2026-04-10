@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Intrusion Detection System</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg:        #0a0c10;
+    --surface:   #10131a;
+    --surface2:  #161b25;
+    --border:    rgba(255,255,255,0.07);
+    --border2:   rgba(255,255,255,0.13);
+    --text:      #e8eaf0;
+    --muted:     #6b7280;
+    --accent:    #00e5a0;
+    --accent2:   #0066ff;
+    --danger:    #ff4560;
+    --warn:      #f5a623;
+    --mono:      'Space Mono', monospace;
+    --sans:      'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid noise texture overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,160,0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,160,0.015) 1px, transparent 1px);
+    background-size: 32px 32px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #app { position: relative; z-index: 1; padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+
+  /* ── Header ── */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+  .logo {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .logo-icon {
+    width: 36px; height: 36px; border-radius: 8px;
+    background: linear-gradient(135deg, #00e5a0, #0066ff);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: 16px; color: #000; font-weight: 700;
+  }
+  .logo h1 {
+    font-family: var(--mono); font-size: 15px; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--text);
+  }
+  .logo span { color: var(--muted); font-size: 12px; font-family: var(--mono); display: block; margin-top: 2px; }
+
+  .header-right { display: flex; align-items: center; gap: 12px; }
+
+  .status-badge {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 20px;
+    font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 0.05em;
+    border: 1px solid;
+    transition: all 0.3s;
+  }
+  .status-badge.running { color: var(--accent); border-color: rgba(0,229,160,0.4); background: rgba(0,229,160,0.08); }
+  .status-badge.stopped { color: var(--muted); border-color: var(--border2); background: transparent; }
+  .status-badge .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: currentColor;
+  }
+  .status-badge.running .dot { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{ opacity:1; transform:scale(1); } 50%{ opacity:0.4; transform:scale(0.7); } }
+
+  /* ── Stat cards ── */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .stat-card:hover { border-color: var(--border2); }
+  .stat-card .label {
+    font-size: 11px; font-family: var(--mono); letter-spacing: 0.1em;
+    color: var(--muted); text-transform: uppercase; margin-bottom: 10px;
+  }
+  .stat-card .value {
+    font-family: var(--mono); font-size: 32px; font-weight: 700; line-height: 1;
+  }
+  .stat-card .sub {
+    font-size: 11px; color: var(--muted); margin-top: 6px; font-family: var(--mono);
+  }
+  .stat-card .accent-bar {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+  }
+  .stat-card.total .value  { color: var(--text); }
+  .stat-card.total .accent-bar { background: var(--accent2); }
+  .stat-card.attacks .value { color: var(--danger); }
+  .stat-card.attacks .accent-bar { background: var(--danger); }
+  .stat-card.normal .value  { color: var(--accent); }
+  .stat-card.normal .accent-bar { background: var(--accent); }
+  .stat-card.rate .value    { color: var(--warn); }
+  .stat-card.rate .accent-bar { background: var(--warn); }
+
+  /* ── Main layout ── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 16px;
+  }
+
+  /* ── Panel base ── */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .panel-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .panel-title {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em;
+    color: var(--muted); text-transform: uppercase; font-weight: 700;
+  }
+  .panel-body { padding: 18px; }
+
+  /* ── Chart ── */
+  #chart-wrap { position: relative; width: 100%; height: 220px; padding: 18px; }
+
+  /* ── Log table ── */
+  .log-wrap { max-height: 340px; overflow-y: auto; }
+  .log-wrap::-webkit-scrollbar { width: 4px; }
+  .log-wrap::-webkit-scrollbar-track { background: transparent; }
+  .log-wrap::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  thead th {
+    padding: 8px 10px; text-align: left;
+    color: var(--muted); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+    border-bottom: 1px solid var(--border); font-weight: 700;
+    position: sticky; top: 0; background: var(--surface); z-index: 1;
+  }
+  tbody tr { border-bottom: 1px solid var(--border); transition: background 0.15s; }
+  tbody tr:hover { background: var(--surface2); }
+  tbody td { padding: 8px 10px; color: var(--text); vertical-align: middle; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    font-size: 10px; font-weight: 700; letter-spacing: 0.05em;
+  }
+  .badge.attack  { background: rgba(255,69,96,0.15);  color: var(--danger); border: 1px solid rgba(255,69,96,0.3); }
+  .badge.normal  { background: rgba(0,229,160,0.12); color: var(--accent); border: 1px solid rgba(0,229,160,0.3); }
+  .badge.src     { background: rgba(0,102,255,0.1);  color: #5599ff; border: 1px solid rgba(0,102,255,0.25); }
+  .badge.sim     { background: rgba(245,166,35,0.12); color: var(--warn); border: 1px solid rgba(245,166,35,0.3); }
+  .badge.live    { background: rgba(0,229,160,0.08); color: #66ffcc; border: 1px solid rgba(0,229,160,0.2); }
+
+  /* ── Right sidebar ── */
+  .sidebar { display: flex; flex-direction: column; gap: 16px; }
+
+  /* ── Simulator card ── */
+  .sim-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .sim-body { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+
+  .field-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+
+  .segmented {
+    display: flex; border: 1px solid var(--border2); border-radius: 8px; overflow: hidden;
+  }
+  .segmented button {
+    flex: 1; padding: 7px 0;
+    background: transparent; border: none; cursor: pointer;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.05em; font-weight: 700;
+    color: var(--muted); transition: all 0.2s;
+  }
+  .segmented button.active.attack { background: rgba(255,69,96,0.18); color: var(--danger); }
+  .segmented button.active.normal { background: rgba(0,229,160,0.15); color: var(--accent); }
+  .segmented button.active.random { background: rgba(255,255,255,0.06); color: var(--text); }
+  .segmented button + button { border-left: 1px solid var(--border2); }
+
+  .slider-row { display: flex; align-items: center; gap: 10px; }
+  .slider-row input[type=range] {
+    flex: 1; -webkit-appearance: none; height: 4px;
+    background: var(--border2); border-radius: 2px; outline: none;
+  }
+  .slider-row input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--accent); cursor: pointer;
+  }
+  .slider-val { font-family: var(--mono); font-size: 12px; color: var(--accent); min-width: 24px; text-align: right; }
+
+  .btn-launch {
+    width: 100%; padding: 12px;
+    background: linear-gradient(135deg, rgba(0,229,160,0.2), rgba(0,102,255,0.2));
+    border: 1px solid rgba(0,229,160,0.5); border-radius: 8px;
+    color: var(--accent); font-family: var(--mono); font-size: 12px; font-weight: 700;
+    letter-spacing: 0.08em; cursor: pointer;
+    transition: all 0.2s; text-transform: uppercase;
+  }
+  .btn-launch:hover { background: linear-gradient(135deg, rgba(0,229,160,0.3), rgba(0,102,255,0.3)); border-color: var(--accent); }
+  .btn-launch:active { transform: scale(0.98); }
+  .btn-launch:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* ── Threat feed ── */
+  .threat-feed { display: flex; flex-direction: column; gap: 0; }
+  .threat-item {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: flex-start; gap: 10px;
+    animation: slideIn 0.25s ease;
+  }
+  @keyframes slideIn { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:translateY(0); } }
+  .threat-item:last-child { border-bottom: none; }
+  .threat-dot {
+    width: 7px; height: 7px; border-radius: 50%; margin-top: 4px; flex-shrink: 0;
+  }
+  .threat-dot.attack { background: var(--danger); box-shadow: 0 0 6px rgba(255,69,96,0.6); }
+  .threat-dot.normal { background: var(--accent); }
+  .threat-info { flex: 1; min-width: 0; }
+  .threat-title { font-family: var(--mono); font-size: 11px; color: var(--text); }
+  .threat-meta  { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  /* ── Attack bar ── */
+  .attack-ratio-wrap { padding: 0 18px 18px; }
+  .ratio-label { display: flex; justify-content: space-between; margin-bottom: 6px; font-family: var(--mono); font-size: 10px; }
+  .ratio-bar { height: 6px; background: var(--border2); border-radius: 3px; overflow: hidden; }
+  .ratio-fill { height: 100%; background: linear-gradient(90deg, var(--danger), #ff8c42); border-radius: 3px; transition: width 0.5s ease; }
+
+  /* ── Alert banner ── */
+  #alert-banner {
+    display: none;
+    margin-bottom: 16px;
+    padding: 12px 18px;
+    background: rgba(255,69,96,0.12);
+    border: 1px solid rgba(255,69,96,0.4);
+    border-radius: 10px;
+    font-family: var(--mono); font-size: 12px; color: var(--danger);
+    letter-spacing: 0.04em;
+    animation: fadeIn 0.3s ease;
+  }
+  @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+
+  /* Connection indicator */
+  #conn-status {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+  }
+  #conn-status.live { color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">IDS</div>
+      <div>
+        <h1>INTRUSION DETECTION SYSTEM</h1>
+        <span id="conn-status">connecting…</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="status-badge stopped" id="status-badge">
+        <div class="dot"></div>
+        <span id="status-text">OFFLINE</span>
+      </div>
+    </div>
+  </header>
+
+  <div id="alert-banner" aria-live="assertive">⚠ ATTACK DETECTED — Hostile traffic identified in live stream</div>
+
+  <!-- Stats -->
+  <div class="stats-grid">
+    <div class="stat-card total">
+      <div class="label">Total Packets</div>
+      <div class="value" id="stat-total">0</div>
+      <div class="sub" id="stat-rate">— pkt/s</div>
+      <div class="accent-bar"></div>
+    </div>
+    <div class="stat-card attacks">
+      <div class="label">Attacks</div>
+      <div class="value" id="stat-attacks">0</div>
+      <div class="sub" id="stat-atk-pct">0% of traffic</div>
+      <div class="accent-bar"></div>
+    </div>
+    <div class="stat-card normal">
+      <div class="label">Normal</div>
+      <div class="value" id="stat-normal">0</div>
+      <div class="sub" id="stat-norm-pct">0% of traffic</div>
+      <div class="accent-bar"></div>
+    </div>
+    <div class="stat-card rate">
+      <div class="label">Threat Level</div>
+      <div class="value" id="stat-threat">LOW</div>
+      <div class="sub" id="stat-threat-sub">No active threats</div>
+      <div class="accent-bar"></div>
+    </div>
+  </div>
+
+  <!-- Main grid -->
+  <div class="main-grid">
+
+    <!-- Left: chart + log -->
+    <div style="display:flex;flex-direction:column;gap:16px;">
+
+      <!-- Chart -->
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Traffic Timeline</span>
+          <span style="font-family:var(--mono);font-size:10px;color:var(--muted);">LAST 60 SECONDS</span>
+        </div>
+        <div id="chart-wrap">
+          <canvas id="trafficChart" role="img" aria-label="Line chart showing normal vs attack traffic over time">Real-time traffic visualization</canvas>
+        </div>
+        <!-- Attack ratio bar -->
+        <div class="attack-ratio-wrap">
+          <div class="ratio-label">
+            <span style="color:var(--accent)">NORMAL</span>
+            <span style="color:var(--danger)">ATTACKS</span>
+          </div>
+          <div class="ratio-bar"><div class="ratio-fill" id="ratio-fill" style="width:0%"></div></div>
+        </div>
+      </div>
+
+      <!-- Packet log -->
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Packet Log</span>
+          <span style="font-family:var(--mono);font-size:10px;color:var(--muted);" id="log-count">0 entries</span>
+        </div>
+        <div class="log-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Time</th>
+                <th>Result</th>
+                <th>Type</th>
+                <th>Dst Port</th>
+                <th>Length</th>
+                <th>Source</th>
+              </tr>
+            </thead>
+            <tbody id="log-body">
+              <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px;font-family:var(--mono);font-size:11px;">Waiting for packets…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right sidebar -->
+    <div class="sidebar">
+
+      <!-- Simulator -->
+      <div class="sim-card">
+        <div class="panel-header">
+          <span class="panel-title">Attack Simulator</span>
+          <span class="badge sim">BETA</span>
+        </div>
+        <div class="sim-body">
+
+          <div>
+            <div class="field-label">Attack Type</div>
+            <select id="attack-type" style="width:100%;padding:8px 10px;background:var(--surface2);border:1px solid var(--border2);border-radius:8px;color:var(--text);font-family:var(--mono);font-size:11px;letter-spacing:0.05em;cursor:pointer;outline:none;">
+              <option value="random">RANDOM MIX</option>
+              <option value="DoS">DoS — HTTP FLOOD</option>
+              <option value="PortScan">PORT SCAN</option>
+              <option value="BruteForce">BRUTE FORCE (FTP/SSH)</option>
+              <option value="WebAttack">WEB ATTACK (SQLi/XSS)</option>
+              <option value="NORMAL">NORMAL TRAFFIC</option>
+            </select>
+          </div>
+
+          <div>
+            <div class="field-label">Packet Count</div>
+            <div class="slider-row">
+              <input type="range" id="sim-count" min="1" max="50" value="10" step="1"
+                oninput="document.getElementById('count-val').textContent=this.value" />
+              <span class="slider-val" id="count-val">10</span>
+            </div>
+          </div>
+
+          <div>
+            <div class="field-label">Injection Delay (s)</div>
+            <div class="slider-row">
+              <input type="range" id="sim-delay" min="0" max="2" value="0.3" step="0.1"
+                oninput="document.getElementById('delay-val').textContent=(+this.value).toFixed(1)" />
+              <span class="slider-val" id="delay-val">0.3</span>
+            </div>
+          </div>
+
+          <button class="btn-launch" id="sim-btn" onclick="runSimulation()">
+            ▶ LAUNCH SIMULATION
+          </button>
+
+        </div>
+      </div>
+
+      <!-- Live threat feed -->
+      <div class="panel" style="flex:1;">
+        <div class="panel-header">
+          <span class="panel-title">Threat Feed</span>
+          <span class="badge attack" id="feed-count">0</span>
+        </div>
+        <div class="threat-feed" id="threat-feed">
+          <div style="padding:20px;text-align:center;font-family:var(--mono);font-size:11px;color:var(--muted);">No threats detected</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const API = 'http://localhost:5000';
+let packets = 0, attacks = 0, normal = 0;
+let simType = 'random';
+let attackHistory = [];
+let chart;
+let prevPackets = 0;
+let threatCount = 0;
+
+// ── Chart setup ──────────────────────────────────────────────────────────────
+function initChart() {
+  const labels = Array.from({length: 60}, (_, i) => i === 59 ? 'now' : '');
+  const empty  = Array(60).fill(0);
+  const ctx    = document.getElementById('trafficChart').getContext('2d');
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Normal',
+          data: [...empty],
+          borderColor: '#00e5a0',
+          backgroundColor: 'rgba(0,229,160,0.07)',
+          borderWidth: 1.5,
+          pointRadius: 0,
+          fill: true,
+          tension: 0.4,
+        },
+        {
+          label: 'Attack',
+          data: [...empty],
+          borderColor: '#ff4560',
+          backgroundColor: 'rgba(255,69,96,0.07)',
+          borderWidth: 1.5,
+          pointRadius: 0,
+          fill: true,
+          tension: 0.4,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 300 },
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { display: false }, tooltip: {
+        backgroundColor: '#161b25',
+        borderColor: 'rgba(255,255,255,0.1)',
+        borderWidth: 1,
+        titleColor: '#6b7280',
+        bodyColor: '#e8eaf0',
+        titleFont: { family: 'Space Mono', size: 10 },
+        bodyFont:  { family: 'Space Mono', size: 11 },
+      }},
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#6b7280', font: { family: 'Space Mono', size: 9 }, maxTicksLimit: 6 } },
+        y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#6b7280', font: { family: 'Space Mono', size: 9 } }, beginAtZero: true }
+      }
+    }
+  });
+
+  // Tick every second — push new data point
+  setInterval(() => {
+    const rate = packets - prevPackets;
+    prevPackets = packets;
+    const atkThisSec = attackHistory.splice(0, attackHistory.length);
+    const atkCount   = atkThisSec.reduce((a, b) => a + b, 0);
+    const normCount  = Math.max(0, rate - atkCount);
+
+    chart.data.datasets[0].data.push(normCount);
+    chart.data.datasets[0].data.shift();
+    chart.data.datasets[1].data.push(atkCount);
+    chart.data.datasets[1].data.shift();
+    chart.update('none');
+
+    document.getElementById('stat-rate').textContent = rate + ' pkt/s';
+  }, 1000);
+}
+
+// ── Stats update ─────────────────────────────────────────────────────────────
+function updateStats(data) {
+  packets = data.packets;
+  attacks = data.attacks;
+  normal  = data.normal;
+
+  document.getElementById('stat-total').textContent   = packets;
+  document.getElementById('stat-attacks').textContent = attacks;
+  document.getElementById('stat-normal').textContent  = normal;
+
+  const atkPct  = packets > 0 ? Math.round((attacks / packets) * 100) : 0;
+  const normPct = 100 - atkPct;
+
+  document.getElementById('stat-atk-pct').textContent  = atkPct + '% of traffic';
+  document.getElementById('stat-norm-pct').textContent = normPct + '% of traffic';
+  document.getElementById('ratio-fill').style.width    = atkPct + '%';
+
+  // Threat level
+  const lvl = atkPct >= 50 ? 'CRITICAL' : atkPct >= 25 ? 'HIGH' : atkPct >= 10 ? 'MEDIUM' : 'LOW';
+  const sub  = atkPct >= 50 ? 'Severe attack activity' : atkPct >= 25 ? 'Elevated risk detected' : atkPct >= 10 ? 'Minor anomalies present' : 'No active threats';
+  document.getElementById('stat-threat').textContent     = lvl;
+  document.getElementById('stat-threat-sub').textContent = sub;
+}
+
+// ── Packet log ───────────────────────────────────────────────────────────────
+let logEntries = [];
+
+function addLogRow(entry) {
+  logEntries.unshift(entry);
+  if (logEntries.length > 100) logEntries.pop();
+
+  const proto = entry.protocol === 6 ? 'TCP' : entry.protocol === 17 ? 'UDP' : '—';
+  const row = document.createElement('tr');
+  row.innerHTML = `
+    <td style="color:var(--muted)">${entry.id}</td>
+    <td>${entry.time}</td>
+    <td><span class="badge ${entry.result === 'ATTACK' ? 'attack' : 'normal'}">${entry.result}</span></td>
+    <td>${entry.attack_type ? `<span class="badge sim">${entry.attack_type}</span>` : '—'}</td>
+    <td>${entry.dst_port}</td>
+    <td>${entry.length}</td>
+    <td><span class="badge ${entry.source === 'simulated' ? 'sim' : 'live'}">${entry.source}</span></td>
+  `;
+
+  const body = document.getElementById('log-body');
+  if (body.firstChild && body.firstChild.colSpan) body.innerHTML = '';
+  body.insertBefore(row, body.firstChild);
+  if (body.children.length > 100) body.removeChild(body.lastChild);
+
+  document.getElementById('log-count').textContent = logEntries.length + ' entries';
+}
+
+// ── Threat feed ──────────────────────────────────────────────────────────────
+function addThreatItem(entry) {
+  if (entry.result !== 'ATTACK') return;
+  threatCount++;
+  document.getElementById('feed-count').textContent = threatCount;
+
+  const feed = document.getElementById('threat-feed');
+  if (feed.querySelector('[data-empty]')) feed.innerHTML = '';
+
+  const item = document.createElement('div');
+  item.className = 'threat-item';
+  const proto = entry.protocol === 6 ? 'TCP' : entry.protocol === 17 ? 'UDP' : 'UNKNOWN';
+  item.innerHTML = `
+    <div class="threat-dot attack"></div>
+    <div class="threat-info">
+      <div class="threat-title">${entry.attack_type || proto} — PORT ${entry.dst_port}</div>
+      <div class="threat-meta">${entry.time} · pkt #${entry.id} · ${entry.length}B · ${entry.source}</div>
+    </div>
+  `;
+
+  feed.insertBefore(item, feed.firstChild);
+  while (feed.children.length > 12) feed.removeChild(feed.lastChild);
+
+  // Flash alert banner
+  const banner = document.getElementById('alert-banner');
+  banner.style.display = 'block';
+  clearTimeout(banner._hide);
+  banner._hide = setTimeout(() => banner.style.display = 'none', 4000);
+}
+
+// ── SSE connection ────────────────────────────────────────────────────────────
+function connectSSE() {
+  const es = new EventSource(API + '/stream');
+
+  es.addEventListener('connected', () => {
+    document.getElementById('conn-status').textContent = 'LIVE STREAM CONNECTED';
+    document.getElementById('conn-status').className = 'live';
+    const b = document.getElementById('status-badge');
+    b.className = 'status-badge running';
+    document.getElementById('status-text').textContent = 'MONITORING';
+  });
+
+  es.addEventListener('packet', e => {
+    const entry = JSON.parse(e.data);
+    if (entry.result === 'ATTACK') attackHistory.push(1);
+    addLogRow(entry);
+    addThreatItem(entry);
+  });
+
+  es.addEventListener('stats', e => {
+    updateStats(JSON.parse(e.data));
+  });
+
+  es.onerror = () => {
+    document.getElementById('conn-status').textContent = 'RECONNECTING…';
+    document.getElementById('conn-status').className = '';
+    document.getElementById('status-badge').className = 'status-badge stopped';
+    document.getElementById('status-text').textContent = 'OFFLINE';
+  };
+}
+
+// ── Load initial history ──────────────────────────────────────────────────────
+async function loadHistory() {
+  try {
+    const res  = await fetch(API + '/status');
+    const data = await res.json();
+    updateStats(data);
+    (data.history || []).forEach(e => { addLogRow(e); addThreatItem(e); });
+  } catch (_) {}
+}
+
+// ── Simulator ─────────────────────────────────────────────────────────────────
+async function runSimulation() {
+  const btn         = document.getElementById('sim-btn');
+  const count       = parseInt(document.getElementById('sim-count').value);
+  const delay       = parseFloat(document.getElementById('sim-delay').value);
+  const attack_type = document.getElementById('attack-type').value;
+  const body        = { count, delay, attack_type };
+
+  btn.disabled = true;
+  btn.textContent = '… INJECTING';
+
+  try {
+    await fetch(API + '/simulate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+  } catch (e) {
+    btn.textContent = '✕ API OFFLINE';
+    setTimeout(() => { btn.disabled = false; btn.textContent = '▶ LAUNCH SIMULATION'; }, 2000);
+    return;
+  }
+
+  const est = Math.round(count * delay);
+  btn.textContent = `RUNNING (≈${est}s)`;
+  setTimeout(() => {
+    btn.disabled = false;
+    btn.textContent = '▶ LAUNCH SIMULATION';
+  }, (count * delay + 1) * 1000);
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+initChart();
+loadHistory();
+connectSSE();
+</script>
+</body>
+</html>
